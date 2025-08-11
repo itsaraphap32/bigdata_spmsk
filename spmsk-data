@@ -1,0 +1,2505 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบแสดงข้อมูลทางการศึกษา</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Sarabun', sans-serif; }
+        .card-hover:hover { transform: translateY(-2px); transition: all 0.3s ease; }
+        .gradient-bg { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .chart-container { position: relative; height: 300px; }
+        .notification { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .bulk-actions { transform: translateY(-100%); transition: transform 0.3s ease; }
+        .bulk-actions.show { transform: translateY(0); }
+        .table-row:hover { background-color: #f8fafc; }
+        .selected-row { background-color: #e0f2fe !important; }
+        
+        /* Mobile Navigation */
+        .mobile-nav { display: none; }
+        .mobile-menu { transform: translateX(-100%); transition: transform 0.3s ease; }
+        .mobile-menu.show { transform: translateX(0); }
+        
+        /* Mobile Table */
+        .mobile-table-card { display: none; }
+        
+        /* Chart responsive */
+        @media (max-width: 768px) {
+            .chart-container { height: 250px; }
+        }
+        
+        /* Mobile specific styles */
+        @media (max-width: 640px) {
+            .desktop-table { display: none; }
+            .mobile-table-card { display: block; }
+            .mobile-nav { display: block; }
+            .desktop-nav { display: none; }
+            .chart-container { height: 200px; }
+            .notification { 
+                left: 1rem; 
+                right: 1rem; 
+                transform: translateX(0) !important; 
+            }
+        }
+        
+        /* Tablet styles */
+        @media (min-width: 641px) and (max-width: 1024px) {
+            .chart-container { height: 280px; }
+        }
+        
+        /* Touch-friendly buttons */
+        @media (hover: none) {
+            .card-hover:hover { transform: none; }
+            button, .cursor-pointer { 
+                min-height: 44px; 
+                min-width: 44px; 
+            }
+        }
+        
+        /* Scrollable table on mobile */
+        .table-scroll {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        
+        /* Mobile modal */
+        @media (max-width: 640px) {
+            .modal-content {
+                margin: 1rem;
+                max-height: 90vh;
+                overflow-y: auto;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <!-- Navigation -->
+    <nav class="gradient-bg text-white shadow-lg">
+        <!-- Desktop Navigation -->
+        <div class="desktop-nav max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <i class="fas fa-graduation-cap text-2xl mr-3"></i>
+                    <h1 class="text-xl font-bold hidden sm:block">ระบบแสดงข้อมูลทางการศึกษา</h1>
+                    <h1 class="text-lg font-bold sm:hidden">ระบบการศึกษา</h1>
+                </div>
+                <div class="hidden md:flex items-center space-x-4">
+                    <button onclick="showTab('dashboard')" id="dashboardTab" class="px-4 py-2 rounded-lg bg-white bg-opacity-20 hover:bg-opacity-30 transition-all">
+                        <i class="fas fa-chart-pie mr-2"></i>Dashboard
+                    </button>
+                    <button onclick="showTab('data')" id="dataTab" class="px-4 py-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition-all">
+                        <i class="fas fa-database mr-2"></i>จัดการข้อมูล
+                    </button>
+                    <button onclick="showTab('reports')" id="reportsTab" class="px-4 py-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition-all">
+                        <i class="fas fa-file-alt mr-2"></i>รายงาน
+                    </button>
+                </div>
+                <!-- Mobile menu button -->
+                <div class="md:hidden flex items-center">
+                    <button onclick="toggleMobileMenu()" class="p-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition-all">
+                        <i class="fas fa-bars text-xl"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Navigation -->
+        <div class="mobile-nav">
+            <div class="px-4 py-3 border-b border-white border-opacity-20">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center">
+                        <i class="fas fa-graduation-cap text-xl mr-2"></i>
+                        <h1 class="text-lg font-bold">ระบบการศึกษา</h1>
+                    </div>
+                    <button onclick="toggleMobileMenu()" class="p-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition-all">
+                        <i class="fas fa-times text-lg"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="mobileMenu" class="mobile-menu bg-white bg-opacity-10 backdrop-blur-sm">
+                <div class="px-4 py-2 space-y-2">
+                    <button onclick="showTab('dashboard'); toggleMobileMenu();" id="dashboardTabMobile" class="w-full text-left px-4 py-3 rounded-lg bg-white bg-opacity-20 hover:bg-opacity-30 transition-all">
+                        <i class="fas fa-chart-pie mr-3"></i>Dashboard
+                    </button>
+                    <button onclick="showTab('data'); toggleMobileMenu();" id="dataTabMobile" class="w-full text-left px-4 py-3 rounded-lg hover:bg-white hover:bg-opacity-20 transition-all">
+                        <i class="fas fa-database mr-3"></i>จัดการข้อมูล
+                    </button>
+                    <button onclick="showTab('reports'); toggleMobileMenu();" id="reportsTabMobile" class="w-full text-left px-4 py-3 rounded-lg hover:bg-white hover:bg-opacity-20 transition-all">
+                        <i class="fas fa-file-alt mr-3"></i>รายงาน
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Dashboard Tab -->
+    <div id="dashboardContent" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- Summary Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-6 mb-8">
+            <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6 card-hover cursor-pointer" onclick="filterBySchool()">
+                <div class="flex items-center justify-between">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs sm:text-sm font-medium text-gray-600 truncate">จำนวนโรงเรียน</p>
+                        <p class="text-2xl sm:text-3xl font-bold text-blue-600" id="totalSchools">0</p>
+                        <p class="text-xs text-gray-500 mt-1 hidden sm:block">คลิกเพื่อดูรายละเอียด</p>
+                    </div>
+                    <div class="bg-blue-100 p-2 sm:p-3 rounded-full ml-2">
+                        <i class="fas fa-school text-blue-600 text-lg sm:text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6 card-hover cursor-pointer" onclick="filterByGender('ชาย')">
+                <div class="flex items-center justify-between">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs sm:text-sm font-medium text-gray-600 truncate">นักเรียนชาย</p>
+                        <p class="text-2xl sm:text-3xl font-bold text-green-600" id="maleStudents">0</p>
+                        <p class="text-xs text-gray-500 mt-1" id="malePercentage">0%</p>
+                    </div>
+                    <div class="bg-green-100 p-2 sm:p-3 rounded-full ml-2">
+                        <i class="fas fa-male text-green-600 text-lg sm:text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6 card-hover cursor-pointer" onclick="filterByGender('หญิง')">
+                <div class="flex items-center justify-between">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs sm:text-sm font-medium text-gray-600 truncate">นักเรียนหญิง</p>
+                        <p class="text-2xl sm:text-3xl font-bold text-pink-600" id="femaleStudents">0</p>
+                        <p class="text-xs text-gray-500 mt-1" id="femalePercentage">0%</p>
+                    </div>
+                    <div class="bg-pink-100 p-2 sm:p-3 rounded-full ml-2">
+                        <i class="fas fa-female text-pink-600 text-lg sm:text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6 card-hover cursor-pointer col-span-2 sm:col-span-1" onclick="clearFilters()">
+                <div class="flex items-center justify-between">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs sm:text-sm font-medium text-gray-600 truncate">นักเรียนทั้งหมด</p>
+                        <p class="text-2xl sm:text-3xl font-bold text-purple-600" id="totalStudents">0</p>
+                        <p class="text-xs text-gray-500 mt-1" id="filterStatus">ข้อมูลทั้งหมด</p>
+                    </div>
+                    <div class="bg-purple-100 p-2 sm:p-3 rounded-full ml-2">
+                        <i class="fas fa-users text-purple-600 text-lg sm:text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6 card-hover cursor-pointer col-span-2 sm:col-span-3 lg:col-span-1" onclick="filterByClassroom()">
+                <div class="flex items-center justify-between">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs sm:text-sm font-medium text-gray-600 truncate">ห้องเรียน</p>
+                        <p class="text-2xl sm:text-3xl font-bold text-orange-600" id="totalClassrooms">0</p>
+                        <p class="text-xs text-gray-500 mt-1 hidden sm:block">คลิกเพื่อดูรายละเอียด</p>
+                    </div>
+                    <div class="bg-orange-100 p-2 sm:p-3 rounded-full ml-2">
+                        <i class="fas fa-chalkboard text-orange-600 text-lg sm:text-xl"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-8 mb-8">
+            <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6">
+                <h3 class="text-base sm:text-lg font-semibold mb-4">สัดส่วนนักเรียนชาย-หญิง</h3>
+                <div class="chart-container">
+                    <canvas id="genderChart"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6">
+                <h3 class="text-base sm:text-lg font-semibold mb-4">จำนวนนักเรียนแต่ละโรงเรียน</h3>
+                <div class="chart-container">
+                    <canvas id="schoolChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-8">
+            <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6">
+                <h3 class="text-base sm:text-lg font-semibold mb-4">แนวโน้มจำนวนนักเรียนตามปีการศึกษา</h3>
+                <div class="chart-container">
+                    <canvas id="yearChart"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6">
+                <h3 class="text-base sm:text-lg font-semibold mb-4">จำนวนนักเรียนแต่ละชั้นเรียน</h3>
+                <div class="chart-container">
+                    <canvas id="gradeChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Management Tab -->
+    <div id="dataContent" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 hidden">
+        <!-- Enhanced File Upload Section -->
+        <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6 mb-6 sm:mb-8">
+            <div class="flex flex-col lg:flex-row lg:items-start lg:space-x-8">
+                <!-- Upload Area -->
+                <div class="flex-1 mb-6 lg:mb-0">
+                    <h3 class="text-base sm:text-lg font-semibold mb-4 flex items-center">
+                        <i class="fas fa-cloud-upload-alt mr-2 text-blue-600"></i>
+                        นำเข้าข้อมูลนักเรียน
+                    </h3>
+                    
+                    <!-- Drag & Drop Area -->
+                    <div id="dropZone" class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-blue-400 hover:bg-blue-50 transition-all cursor-pointer">
+                        <div id="dropZoneContent">
+                            <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-4"></i>
+                            <p class="text-lg font-medium text-gray-700 mb-2">ลากไฟล์มาวางที่นี่</p>
+                            <p class="text-sm text-gray-500 mb-4">หรือคลิกเพื่อเลือกไฟล์</p>
+                            <div class="flex flex-wrap justify-center gap-2 mb-4">
+                                <span class="px-3 py-1 bg-green-100 text-green-800 rounded-full text-xs font-medium">CSV</span>
+                                <span class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-medium">XLSX</span>
+                                <span class="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-xs font-medium">XLS</span>
+                            </div>
+                            <button type="button" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                                <i class="fas fa-folder-open mr-2"></i>เลือกไฟล์
+                            </button>
+                        </div>
+                        <div id="uploadProgress" class="hidden">
+                            <div class="flex items-center justify-center mb-4">
+                                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                            </div>
+                            <p class="text-sm text-gray-600">กำลังประมวลผลไฟล์...</p>
+                            <div class="w-full bg-gray-200 rounded-full h-2 mt-2">
+                                <div id="progressBar" class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" class="hidden" multiple>
+                    
+                    <!-- Upload Options -->
+                    <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">การจัดการข้อมูลซ้ำ</label>
+                            <select id="duplicateHandling" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                <option value="skip">ข้ามข้อมูลซ้ำ</option>
+                                <option value="update">อัปเดตข้อมูลซ้ำ</option>
+                                <option value="add">เพิ่มข้อมูลซ้ำ (สร้าง ID ใหม่)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">การตรวจสอบข้อมูล</label>
+                            <select id="validationLevel" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                <option value="strict">เข้มงวด (ต้องครบทุกฟิลด์)</option>
+                                <option value="moderate">ปานกลาง (ต้องมีชื่อและรหัส)</option>
+                                <option value="loose">ยืดหยุ่น (เติมข้อมูลที่ขาดหาย)</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <!-- Action Buttons -->
+                    <div class="flex flex-col sm:flex-row gap-3 mt-4">
+                        <button onclick="processUpload()" id="processBtn" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                            <i class="fas fa-cogs mr-2"></i>ประมวลผลข้อมูล
+                        </button>
+                        <button onclick="downloadTemplate()" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm">
+                            <i class="fas fa-download mr-2"></i>ดาวน์โหลดแม่แบบ
+                        </button>
+                        <button onclick="showImportHistory()" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm">
+                            <i class="fas fa-history mr-2"></i>ประวัติการนำเข้า
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Data Preview & Instructions -->
+                <div class="lg:w-96">
+                    <!-- Instructions -->
+                    <div class="bg-blue-50 rounded-lg p-4 mb-4">
+                        <h4 class="font-semibold text-blue-900 mb-2 flex items-center">
+                            <i class="fas fa-info-circle mr-2"></i>คำแนะนำการนำเข้าข้อมูล
+                        </h4>
+                        <ul class="text-sm text-blue-800 space-y-1">
+                            <li>• ไฟล์ต้องมีหัวตาราง (Header) ในแถวแรก</li>
+                            <li>• รองรับคอลัมน์: รหัสนักเรียน, ชื่อ-นามสกุล, เพศ, ชั้นเรียน, โรงเรียน, ปีการศึกษา</li>
+                            <li>• เพศต้องเป็น "ชาย" หรือ "หญิง"</li>
+                            <li>• ปีการศึกษาต้องเป็นตัวเลข (พ.ศ.)</li>
+                            <li>• ขนาดไฟล์ไม่เกิน 10 MB</li>
+                        </ul>
+                    </div>
+                    
+                    <!-- Sample Data -->
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <h4 class="font-semibold text-gray-900 mb-2 flex items-center">
+                            <i class="fas fa-table mr-2"></i>ตัวอย่างข้อมูล
+                        </h4>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs">
+                                <thead>
+                                    <tr class="bg-gray-200">
+                                        <th class="px-2 py-1 text-left">รหัสนักเรียน</th>
+                                        <th class="px-2 py-1 text-left">ชื่อ-นามสกุล</th>
+                                        <th class="px-2 py-1 text-left">เพศ</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="px-2 py-1">S001</td>
+                                        <td class="px-2 py-1">สมชาย ใจดี</td>
+                                        <td class="px-2 py-1">ชาย</td>
+                                    </tr>
+                                    <tr class="bg-gray-100">
+                                        <td class="px-2 py-1">S002</td>
+                                        <td class="px-2 py-1">สมหญิง สวยงาม</td>
+                                        <td class="px-2 py-1">หญิง</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Import Results -->
+            <div id="importResults" class="hidden mt-6 p-4 border rounded-lg">
+                <h4 class="font-semibold mb-3 flex items-center">
+                    <i class="fas fa-chart-bar mr-2"></i>ผลการนำเข้าข้อมูล
+                </h4>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+                    <div class="text-center">
+                        <div class="text-2xl font-bold text-green-600" id="successCount">0</div>
+                        <div class="text-sm text-gray-600">สำเร็จ</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold text-yellow-600" id="warningCount">0</div>
+                        <div class="text-sm text-gray-600">คำเตือน</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold text-red-600" id="errorCount">0</div>
+                        <div class="text-sm text-gray-600">ข้อผิดพลาด</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold text-blue-600" id="skippedCount">0</div>
+                        <div class="text-sm text-gray-600">ข้าม</div>
+                    </div>
+                </div>
+                <div id="importMessages" class="space-y-2 max-h-40 overflow-y-auto">
+                    <!-- Messages will be populated here -->
+                </div>
+                <div class="flex gap-2 mt-4">
+                    <button onclick="confirmImport()" id="confirmImportBtn" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm">
+                        <i class="fas fa-check mr-2"></i>ยืนยันการนำเข้า
+                    </button>
+                    <button onclick="cancelImport()" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm">
+                        <i class="fas fa-times mr-2"></i>ยกเลิก
+                    </button>
+                    <button onclick="exportErrors()" id="exportErrorsBtn" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm hidden">
+                        <i class="fas fa-file-export mr-2"></i>ส่งออกข้อผิดพลาด
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bulk Actions Bar -->
+        <div id="bulkActionsBar" class="bg-blue-600 text-white rounded-lg p-4 mb-4 bulk-actions">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div class="flex flex-col sm:flex-row sm:items-center space-y-2 sm:space-y-0 sm:space-x-4">
+                    <span id="selectedCount">0 รายการที่เลือก</span>
+                    <div class="flex space-x-2">
+                        <button onclick="selectAllVisible()" class="text-blue-200 hover:text-white text-sm">เลือกทั้งหมดในหน้า</button>
+                        <button onclick="selectAll()" class="text-blue-200 hover:text-white text-sm">เลือกทั้งหมด</button>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="bulkEdit()" class="bg-purple-500 hover:bg-purple-600 px-3 py-1 rounded text-sm">
+                        <i class="fas fa-edit mr-1"></i>แก้ไขแบบกลุ่ม
+                    </button>
+                    <button onclick="bulkMove()" class="bg-indigo-500 hover:bg-indigo-600 px-3 py-1 rounded text-sm">
+                        <i class="fas fa-exchange-alt mr-1"></i>ย้ายโรงเรียน
+                    </button>
+                    <button onclick="bulkUpdateYear()" class="bg-teal-500 hover:bg-teal-600 px-3 py-1 rounded text-sm">
+                        <i class="fas fa-calendar mr-1"></i>อัปเดตปีการศึกษา
+                    </button>
+                    <button onclick="exportSelected()" class="bg-green-500 hover:bg-green-600 px-3 py-1 rounded text-sm">
+                        <i class="fas fa-download mr-1"></i>ส่งออก
+                    </button>
+                    <button onclick="deleteSelected()" class="bg-red-500 hover:bg-red-600 px-3 py-1 rounded text-sm">
+                        <i class="fas fa-trash mr-1"></i>ลบ
+                    </button>
+                    <button onclick="clearSelection()" class="bg-gray-500 hover:bg-gray-600 px-3 py-1 rounded text-sm">
+                        <i class="fas fa-times mr-1"></i>ยกเลิก
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Search and Filter -->
+        <div class="bg-white rounded-xl shadow-lg p-4 sm:p-6 mb-6 sm:mb-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div class="sm:col-span-2 lg:col-span-1">
+                    <label class="block text-xs sm:text-sm font-medium text-gray-700 mb-2">ค้นหา</label>
+                    <input type="text" id="searchInput" placeholder="ค้นหาชื่อ, รหัสนักเรียน..." class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                </div>
+                <div>
+                    <label class="block text-xs sm:text-sm font-medium text-gray-700 mb-2">ปีการศึกษา</label>
+                    <select id="yearFilter" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <option value="">ทั้งหมด</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs sm:text-sm font-medium text-gray-700 mb-2">โรงเรียน</label>
+                    <select id="schoolFilter" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <option value="">ทั้งหมด</option>
+                    </select>
+                </div>
+                <div class="flex items-end">
+                    <button onclick="clearFilters()" class="w-full px-3 sm:px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors text-sm">
+                        <i class="fas fa-eraser mr-1 sm:mr-2"></i>ล้างตัวกรอง
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+            <div class="px-4 sm:px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <h3 class="text-base sm:text-lg font-semibold">ข้อมูลนักเรียน</h3>
+                <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2 w-full sm:w-auto">
+                    <div class="relative">
+                        <button onclick="toggleAdvancedOptions()" class="w-full sm:w-auto px-3 sm:px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm">
+                            <i class="fas fa-cog mr-2"></i>ตัวเลือกเพิ่มเติม
+                        </button>
+                        <div id="advancedOptions" class="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border hidden z-10">
+                            <button onclick="exportAllData()" class="block w-full text-left px-4 py-2 hover:bg-gray-50 text-sm">
+                                <i class="fas fa-download mr-2"></i>ส่งออกข้อมูลทั้งหมด
+                            </button>
+                            <button onclick="resetToSampleData()" class="block w-full text-left px-4 py-2 hover:bg-gray-50 text-sm">
+                                <i class="fas fa-refresh mr-2"></i>รีเซ็ตเป็นข้อมูลตัวอย่าง
+                            </button>
+                            <button onclick="restoreBackup()" class="block w-full text-left px-4 py-2 hover:bg-gray-50 text-sm">
+                                <i class="fas fa-undo mr-2"></i>กู้คืนข้อมูลจากสำรอง
+                            </button>
+                            <button onclick="deleteAllData()" class="block w-full text-left px-4 py-2 hover:bg-gray-50 text-red-600 text-sm">
+                                <i class="fas fa-trash mr-2"></i>ลบข้อมูลทั้งหมด
+                            </button>
+                        </div>
+                    </div>
+                    <button onclick="addStudent()" class="w-full sm:w-auto px-3 sm:px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                        <i class="fas fa-plus mr-2"></i>เพิ่มนักเรียน
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Desktop Table -->
+            <div class="desktop-table table-scroll">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-3 sm:px-6 py-3 text-left">
+                                <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll()" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                            </th>
+                            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รหัสนักเรียน</th>
+                            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ชื่อ-นามสกุล</th>
+                            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">เพศ</th>
+                            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ชั้นเรียน</th>
+                            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">โรงเรียน</th>
+                            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ปีการศึกษา</th>
+                            <th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">การจัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentTableBody" class="bg-white divide-y divide-gray-200">
+                        <!-- Data will be populated here -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Mobile Cards -->
+            <div id="mobileCards" class="mobile-table-card p-4 space-y-4">
+                <!-- Mobile cards will be populated here -->
+            </div>
+            
+            <!-- Pagination -->
+            <div class="px-6 py-4 border-t border-gray-200 flex items-center justify-between">
+                <div class="text-sm text-gray-700">
+                    แสดง <span id="showingFrom">1</span> ถึง <span id="showingTo">10</span> จาก <span id="totalRecords">0</span> รายการ
+                </div>
+                <div class="flex space-x-2">
+                    <button onclick="previousPage()" id="prevBtn" class="px-3 py-1 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 disabled:opacity-50">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <span id="pageInfo" class="px-3 py-1">หน้า 1</span>
+                    <button onclick="nextPage()" id="nextBtn" class="px-3 py-1 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 disabled:opacity-50">
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reports Tab -->
+    <div id="reportsContent" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h3 class="text-lg font-semibold mb-4">สร้างรายงาน PDF</h3>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">ประเภทรายงาน</label>
+                        <select id="pdfReportType" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                            <option value="summary">รายงานสรุปข้อมูล</option>
+                            <option value="school">รายงานแยกตามโรงเรียน</option>
+                            <option value="gender">รายงานแยกตามเพศ</option>
+                            <option value="grade">รายงานแยกตามชั้นเรียน</option>
+                        </select>
+                    </div>
+                    <button onclick="generatePDFReport()" class="w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">
+                        <i class="fas fa-file-pdf mr-2"></i>สร้างรายงาน PDF
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h3 class="text-lg font-semibold mb-4">ส่งออก Excel</h3>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">รูปแบบข้อมูล</label>
+                        <select id="excelFormat" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                            <option value="all">ข้อมูลทั้งหมด</option>
+                            <option value="filtered">ข้อมูลที่กรองแล้ว</option>
+                            <option value="summary">เฉพาะข้อมูลสรุป</option>
+                        </select>
+                    </div>
+                    <button onclick="exportToExcel()" class="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
+                        <i class="fas fa-file-excel mr-2"></i>ส่งออก Excel
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Report Preview -->
+        <div class="bg-white rounded-xl shadow-lg p-6 mt-8">
+            <h3 class="text-lg font-semibold mb-4">ตัวอย่างรายงาน</h3>
+            <div id="reportPreview" class="border border-gray-200 rounded-lg p-4 min-h-96 bg-gray-50">
+                <p class="text-gray-500 text-center">เลือกประเภทรายงานเพื่อดูตัวอย่าง</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notifications -->
+    <div id="notifications" class="fixed top-4 right-4 z-50 space-y-2"></div>
+
+    <!-- Modals -->
+    <!-- Add/Edit Student Modal -->
+    <div id="studentModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+        <div class="modal-content bg-white rounded-xl p-4 sm:p-6 w-full max-w-md">
+            <h3 id="modalTitle" class="text-base sm:text-lg font-semibold mb-4">เพิ่มนักเรียนใหม่</h3>
+            <form id="studentForm" class="space-y-3 sm:space-y-4">
+                <div>
+                    <label class="block text-xs sm:text-sm font-medium text-gray-700 mb-1">รหัสนักเรียน</label>
+                    <input type="text" id="studentId" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div>
+                    <label class="block text-xs sm:text-sm font-medium text-gray-700 mb-1">ชื่อ-นามสกุล</label>
+                    <input type="text" id="studentName" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div>
+                    <label class="block text-xs sm:text-sm font-medium text-gray-700 mb-1">เพศ</label>
+                    <select id="studentGender" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" required>
+                        <option value="">เลือกเพศ</option>
+                        <option value="ชาย">ชาย</option>
+                        <option value="หญิง">หญิง</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs sm:text-sm font-medium text-gray-700 mb-1">ชั้นเรียน</label>
+                    <input type="text" id="studentGrade" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div>
+                    <label class="block text-xs sm:text-sm font-medium text-gray-700 mb-1">โรงเรียน</label>
+                    <input type="text" id="studentSchool" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div>
+                    <label class="block text-xs sm:text-sm font-medium text-gray-700 mb-1">ปีการศึกษา</label>
+                    <input type="number" id="studentYear" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3 pt-4">
+                    <button type="submit" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                        <i class="fas fa-save mr-2"></i>บันทึก
+                    </button>
+                    <button type="button" onclick="closeModal()" class="flex-1 px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors text-sm">
+                        <i class="fas fa-times mr-2"></i>ยกเลิก
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bulk Edit Modal -->
+    <div id="bulkEditModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+        <div class="modal-content bg-white rounded-xl p-4 sm:p-6 w-full max-w-2xl max-h-90vh overflow-y-auto">
+            <h3 class="text-base sm:text-lg font-semibold mb-4 flex items-center">
+                <i class="fas fa-edit mr-2 text-purple-600"></i>แก้ไขข้อมูลแบบกลุ่ม
+            </h3>
+            
+            <div class="mb-4 p-3 bg-blue-50 rounded-lg">
+                <p class="text-sm text-blue-800">
+                    <i class="fas fa-info-circle mr-2"></i>
+                    จะแก้ไข <span id="bulkEditCount">0</span> รายการ - เลือกเฉพาะฟิลด์ที่ต้องการเปลี่ยนแปลง
+                </p>
+            </div>
+
+            <form id="bulkEditForm" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <div class="flex items-center mb-2">
+                            <input type="checkbox" id="updateGender" class="mr-2 rounded border-gray-300 text-purple-600">
+                            <label class="text-sm font-medium text-gray-700">เปลี่ยนเพศ</label>
+                        </div>
+                        <select id="bulkGender" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500" disabled>
+                            <option value="">เลือกเพศ</option>
+                            <option value="ชาย">ชาย</option>
+                            <option value="หญิง">หญิง</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center mb-2">
+                            <input type="checkbox" id="updateGrade" class="mr-2 rounded border-gray-300 text-purple-600">
+                            <label class="text-sm font-medium text-gray-700">เปลี่ยนชั้นเรียน</label>
+                        </div>
+                        <input type="text" id="bulkGrade" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500" placeholder="เช่น ม.1/1" disabled>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center mb-2">
+                            <input type="checkbox" id="updateSchool" class="mr-2 rounded border-gray-300 text-purple-600">
+                            <label class="text-sm font-medium text-gray-700">เปลี่ยนโรงเรียน</label>
+                        </div>
+                        <input type="text" id="bulkSchool" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500" placeholder="ชื่อโรงเรียน" disabled>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center mb-2">
+                            <input type="checkbox" id="updateYear" class="mr-2 rounded border-gray-300 text-purple-600">
+                            <label class="text-sm font-medium text-gray-700">เปลี่ยนปีการศึกษา</label>
+                        </div>
+                        <input type="number" id="bulkYear" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500" placeholder="2567" disabled>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center mb-2">
+                        <input type="checkbox" id="updateNamePrefix" class="mr-2 rounded border-gray-300 text-purple-600">
+                        <label class="text-sm font-medium text-gray-700">เพิ่มคำนำหน้าชื่อ</label>
+                    </div>
+                    <div class="flex space-x-2">
+                        <input type="text" id="namePrefix" class="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500" placeholder="คำนำหน้า เช่น นาย, นางสาว" disabled>
+                        <select id="prefixPosition" class="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500" disabled>
+                            <option value="before">ข้างหน้า</option>
+                            <option value="after">ข้างหลัง</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Preview Section -->
+                <div id="bulkEditPreview" class="hidden">
+                    <h4 class="font-medium text-gray-900 mb-2">ตัวอย่างการเปลี่ยนแปลง:</h4>
+                    <div class="bg-gray-50 rounded-lg p-3 max-h-32 overflow-y-auto">
+                        <div id="previewList" class="space-y-1 text-sm"></div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3 pt-4">
+                    <button type="button" onclick="previewBulkEdit()" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                        <i class="fas fa-eye mr-2"></i>ดูตัวอย่าง
+                    </button>
+                    <button type="submit" class="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm">
+                        <i class="fas fa-save mr-2"></i>บันทึกการเปลี่ยนแปลง
+                    </button>
+                    <button type="button" onclick="closeBulkEditModal()" class="flex-1 px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors text-sm">
+                        <i class="fas fa-times mr-2"></i>ยกเลิก
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Quick Action Modals -->
+    <div id="quickActionModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+        <div class="modal-content bg-white rounded-xl p-4 sm:p-6 w-full max-w-md">
+            <h3 id="quickActionTitle" class="text-base sm:text-lg font-semibold mb-4"></h3>
+            <div id="quickActionContent"></div>
+            <div class="flex space-x-3 mt-4">
+                <button id="quickActionConfirm" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                    <i class="fas fa-check mr-2"></i>ยืนยัน
+                </button>
+                <button onclick="closeQuickActionModal()" class="flex-1 px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors text-sm">
+                    <i class="fas fa-times mr-2"></i>ยกเลิก
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="confirmModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center">
+        <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+            <h3 class="text-lg font-semibold mb-4 text-red-600">
+                <i class="fas fa-exclamation-triangle mr-2"></i>ยืนยันการดำเนินการ
+            </h3>
+            <p id="confirmMessage" class="text-gray-700 mb-4"></p>
+            <div id="confirmDetails" class="bg-gray-50 p-3 rounded-lg mb-4 hidden">
+                <p class="text-sm text-gray-600 mb-2">รายการที่จะลบ:</p>
+                <ul id="deleteList" class="text-sm text-gray-700 list-disc list-inside max-h-32 overflow-y-auto"></ul>
+            </div>
+            <div id="deleteAllConfirm" class="hidden mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2">พิมพ์ "DELETE ALL" เพื่อยืนยัน:</label>
+                <input type="text" id="deleteAllInput" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="DELETE ALL">
+            </div>
+            <div class="flex space-x-3">
+                <button id="confirmBtn" onclick="confirmAction()" class="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">
+                    <i class="fas fa-check mr-2"></i>ยืนยัน
+                </button>
+                <button onclick="closeConfirmModal()" class="flex-1 px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                    <i class="fas fa-times mr-2"></i>ยกเลิก
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let studentsData = [];
+        let filteredData = [];
+        let selectedStudents = new Set();
+        let currentPage = 1;
+        let itemsPerPage = 10;
+        let editingIndex = -1;
+        let pendingAction = null;
+        let dataBackup = [];
+        let charts = {};
+
+        // Sample data
+        const sampleData = [
+            { id: 'S001', name: 'สมชาย ใจดี', gender: 'ชาย', grade: 'ม.1/1', school: 'โรงเรียนสวนกุหลาบ', year: 2567 },
+            { id: 'S002', name: 'สมหญิง สวยงาม', gender: 'หญิง', grade: 'ม.1/2', school: 'โรงเรียนสวนกุหลาบ', year: 2567 },
+            { id: 'S003', name: 'วิชัย เก่งมาก', gender: 'ชาย', grade: 'ม.2/1', school: 'โรงเรียนดาวเรือง', year: 2567 },
+            { id: 'S004', name: 'วิภา ฉลาด', gender: 'หญิง', grade: 'ม.2/2', school: 'โรงเรียนดาวเรือง', year: 2567 },
+            { id: 'S005', name: 'ประยุทธ์ มั่นใจ', gender: 'ชาย', grade: 'ม.3/1', school: 'โรงเรียนแสงทอง', year: 2567 },
+            { id: 'S006', name: 'ประภา สดใส', gender: 'หญิง', grade: 'ม.3/2', school: 'โรงเรียนแสงทอง', year: 2567 },
+            { id: 'S007', name: 'อนุชา ขยัน', gender: 'ชาย', grade: 'ม.1/3', school: 'โรงเรียนสวนกุหลาบ', year: 2566 },
+            { id: 'S008', name: 'อนุชิตา เรียบร้อย', gender: 'หญิง', grade: 'ม.2/3', school: 'โรงเรียนดาวเรือง', year: 2566 },
+            { id: 'S009', name: 'กิตติ์ ดีเด่น', gender: 'ชาย', grade: 'ม.3/3', school: 'โรงเรียนแสงทอง', year: 2566 },
+            { id: 'S010', name: 'กิตติยา น่ารัก', gender: 'หญิง', grade: 'ม.1/4', school: 'โรงเรียนสวนกุหลาบ', year: 2566 },
+            { id: 'S011', name: 'ธนา มีความสุข', gender: 'ชาย', grade: 'ม.2/4', school: 'โรงเรียนดาวเรือง', year: 2565 },
+            { id: 'S012', name: 'ธนิดา อ่อนโยน', gender: 'หญิง', grade: 'ม.3/4', school: 'โรงเรียนแสงทอง', year: 2565 }
+        ];
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            studentsData = [...sampleData];
+            filteredData = [...studentsData];
+            updateDashboard();
+            updateTable();
+            populateFilters();
+            setupEventListeners();
+            setupDragAndDrop();
+            showTab('dashboard');
+        });
+
+        // Event listeners
+        function setupEventListeners() {
+            document.getElementById('searchInput').addEventListener('input', applyFilters);
+            document.getElementById('yearFilter').addEventListener('change', applyFilters);
+            document.getElementById('schoolFilter').addEventListener('change', applyFilters);
+            
+            document.getElementById('studentForm').addEventListener('submit', function(e) {
+                e.preventDefault();
+                saveStudent();
+            });
+
+            document.getElementById('bulkEditForm').addEventListener('submit', function(e) {
+                e.preventDefault();
+                saveBulkEdit();
+            });
+
+            // Setup bulk edit checkbox listeners
+            setupBulkEditListeners();
+
+            // Close modals when clicking outside
+            document.getElementById('studentModal').addEventListener('click', function(e) {
+                if (e.target === this) closeModal();
+            });
+            
+            document.getElementById('confirmModal').addEventListener('click', function(e) {
+                if (e.target === this) closeConfirmModal();
+            });
+
+            // Close advanced options when clicking outside
+            document.addEventListener('click', function(e) {
+                const advancedOptions = document.getElementById('advancedOptions');
+                if (!e.target.closest('#advancedOptions') && !e.target.closest('button[onclick="toggleAdvancedOptions()"]')) {
+                    advancedOptions.classList.add('hidden');
+                }
+            });
+        }
+
+        // Mobile menu functions
+        function toggleMobileMenu() {
+            const mobileMenu = document.getElementById('mobileMenu');
+            mobileMenu.classList.toggle('show');
+        }
+
+        // Tab management
+        function showTab(tabName) {
+            // Hide all tabs
+            document.getElementById('dashboardContent').classList.add('hidden');
+            document.getElementById('dataContent').classList.add('hidden');
+            document.getElementById('reportsContent').classList.add('hidden');
+            
+            // Remove active class from all tab buttons (desktop)
+            document.getElementById('dashboardTab').classList.remove('bg-white', 'bg-opacity-20');
+            document.getElementById('dataTab').classList.remove('bg-white', 'bg-opacity-20');
+            document.getElementById('reportsTab').classList.remove('bg-white', 'bg-opacity-20');
+            
+            // Remove active class from mobile tab buttons
+            document.getElementById('dashboardTabMobile').classList.remove('bg-white', 'bg-opacity-20');
+            document.getElementById('dataTabMobile').classList.remove('bg-white', 'bg-opacity-20');
+            document.getElementById('reportsTabMobile').classList.remove('bg-white', 'bg-opacity-20');
+            
+            // Show selected tab and activate button
+            if (tabName === 'dashboard') {
+                document.getElementById('dashboardContent').classList.remove('hidden');
+                document.getElementById('dashboardTab').classList.add('bg-white', 'bg-opacity-20');
+                document.getElementById('dashboardTabMobile').classList.add('bg-white', 'bg-opacity-20');
+                updateCharts();
+            } else if (tabName === 'data') {
+                document.getElementById('dataContent').classList.remove('hidden');
+                document.getElementById('dataTab').classList.add('bg-white', 'bg-opacity-20');
+                document.getElementById('dataTabMobile').classList.add('bg-white', 'bg-opacity-20');
+            } else if (tabName === 'reports') {
+                document.getElementById('reportsContent').classList.remove('hidden');
+                document.getElementById('reportsTab').classList.add('bg-white', 'bg-opacity-20');
+                document.getElementById('reportsTabMobile').classList.add('bg-white', 'bg-opacity-20');
+            }
+        }
+
+        // Dashboard functions
+        function updateDashboard() {
+            const totalSchools = new Set(filteredData.map(s => s.school)).size;
+            const maleStudents = filteredData.filter(s => s.gender === 'ชาย').length;
+            const femaleStudents = filteredData.filter(s => s.gender === 'หญิง').length;
+            const totalStudents = filteredData.length;
+            const totalClassrooms = new Set(filteredData.map(s => s.grade)).size;
+
+            document.getElementById('totalSchools').textContent = totalSchools;
+            document.getElementById('maleStudents').textContent = maleStudents;
+            document.getElementById('femaleStudents').textContent = femaleStudents;
+            document.getElementById('totalStudents').textContent = totalStudents;
+            document.getElementById('totalClassrooms').textContent = totalClassrooms;
+
+            // Calculate percentages
+            const malePercentage = totalStudents > 0 ? ((maleStudents / totalStudents) * 100).toFixed(1) : 0;
+            const femalePercentage = totalStudents > 0 ? ((femaleStudents / totalStudents) * 100).toFixed(1) : 0;
+            
+            document.getElementById('malePercentage').textContent = `${malePercentage}%`;
+            document.getElementById('femalePercentage').textContent = `${femalePercentage}%`;
+
+            // Update filter status
+            const isFiltered = filteredData.length !== studentsData.length;
+            document.getElementById('filterStatus').textContent = isFiltered ? 'ข้อมูลที่กรองแล้ว' : 'ข้อมูลทั้งหมด';
+        }
+
+        function updateCharts() {
+            updateGenderChart();
+            updateSchoolChart();
+            updateYearChart();
+            updateGradeChart();
+        }
+
+        function updateGenderChart() {
+            const ctx = document.getElementById('genderChart').getContext('2d');
+            const maleCount = filteredData.filter(s => s.gender === 'ชาย').length;
+            const femaleCount = filteredData.filter(s => s.gender === 'หญิง').length;
+
+            if (charts.gender) charts.gender.destroy();
+            
+            charts.gender = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['นักเรียนชาย', 'นักเรียนหญิง'],
+                    datasets: [{
+                        data: [maleCount, femaleCount],
+                        backgroundColor: ['#10B981', '#EC4899'],
+                        borderWidth: 2,
+                        borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateSchoolChart() {
+            const ctx = document.getElementById('schoolChart').getContext('2d');
+            const schoolData = {};
+            
+            filteredData.forEach(student => {
+                schoolData[student.school] = (schoolData[student.school] || 0) + 1;
+            });
+
+            if (charts.school) charts.school.destroy();
+            
+            charts.school = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(schoolData),
+                    datasets: [{
+                        label: 'จำนวนนักเรียน',
+                        data: Object.values(schoolData),
+                        backgroundColor: '#3B82F6',
+                        borderColor: '#1D4ED8',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateYearChart() {
+            const ctx = document.getElementById('yearChart').getContext('2d');
+            const yearData = {};
+            
+            filteredData.forEach(student => {
+                yearData[student.year] = (yearData[student.year] || 0) + 1;
+            });
+
+            const sortedYears = Object.keys(yearData).sort();
+
+            if (charts.year) charts.year.destroy();
+            
+            charts.year = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: sortedYears,
+                    datasets: [{
+                        label: 'จำนวนนักเรียน',
+                        data: sortedYears.map(year => yearData[year]),
+                        borderColor: '#8B5CF6',
+                        backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateGradeChart() {
+            const ctx = document.getElementById('gradeChart').getContext('2d');
+            const gradeData = {};
+            
+            filteredData.forEach(student => {
+                const grade = student.grade.split('/')[0]; // Get only the grade level (ม.1, ม.2, etc.)
+                gradeData[grade] = (gradeData[grade] || 0) + 1;
+            });
+
+            if (charts.grade) charts.grade.destroy();
+            
+            charts.grade = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(gradeData),
+                    datasets: [{
+                        data: Object.values(gradeData),
+                        backgroundColor: ['#F59E0B', '#EF4444', '#06B6D4'],
+                        borderWidth: 2,
+                        borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        // Filter functions
+        function filterBySchool() {
+            showNotification('แสดงรายละเอียดโรงเรียนทั้งหมด', 'info');
+        }
+
+        function filterByGender(gender) {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('yearFilter').value = '';
+            document.getElementById('schoolFilter').value = '';
+            
+            filteredData = studentsData.filter(s => s.gender === gender);
+            updateDashboard();
+            updateTable();
+            updateCharts();
+            showNotification(`กรองข้อมูลนักเรียน${gender}แล้ว`, 'success');
+        }
+
+        function filterByClassroom() {
+            showNotification('แสดงรายละเอียดห้องเรียนทั้งหมด', 'info');
+        }
+
+        function applyFilters() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const yearFilter = document.getElementById('yearFilter').value;
+            const schoolFilter = document.getElementById('schoolFilter').value;
+
+            filteredData = studentsData.filter(student => {
+                const matchesSearch = !searchTerm || 
+                    student.name.toLowerCase().includes(searchTerm) ||
+                    student.id.toLowerCase().includes(searchTerm);
+                const matchesYear = !yearFilter || student.year.toString() === yearFilter;
+                const matchesSchool = !schoolFilter || student.school === schoolFilter;
+                
+                return matchesSearch && matchesYear && matchesSchool;
+            });
+
+            currentPage = 1;
+            updateDashboard();
+            updateTable();
+            updateCharts();
+            clearSelection();
+        }
+
+        function clearFilters() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('yearFilter').value = '';
+            document.getElementById('schoolFilter').value = '';
+            
+            filteredData = [...studentsData];
+            currentPage = 1;
+            updateDashboard();
+            updateTable();
+            updateCharts();
+            clearSelection();
+            showNotification('ล้างตัวกรองแล้ว', 'success');
+        }
+
+        function populateFilters() {
+            // Populate year filter
+            const years = [...new Set(studentsData.map(s => s.year))].sort((a, b) => b - a);
+            const yearSelect = document.getElementById('yearFilter');
+            yearSelect.innerHTML = '<option value="">ทั้งหมด</option>';
+            years.forEach(year => {
+                yearSelect.innerHTML += `<option value="${year}">${year}</option>`;
+            });
+
+            // Populate school filter
+            const schools = [...new Set(studentsData.map(s => s.school))].sort();
+            const schoolSelect = document.getElementById('schoolFilter');
+            schoolSelect.innerHTML = '<option value="">ทั้งหมด</option>';
+            schools.forEach(school => {
+                schoolSelect.innerHTML += `<option value="${school}">${school}</option>`;
+            });
+        }
+
+        // Table functions
+        function updateTable() {
+            const tbody = document.getElementById('studentTableBody');
+            const mobileCards = document.getElementById('mobileCards');
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+            const pageData = filteredData.slice(startIndex, endIndex);
+
+            // Clear both desktop table and mobile cards
+            tbody.innerHTML = '';
+            mobileCards.innerHTML = '';
+            
+            pageData.forEach((student, index) => {
+                const globalIndex = startIndex + index;
+                const isSelected = selectedStudents.has(globalIndex);
+                
+                // Desktop table row
+                const row = document.createElement('tr');
+                row.className = `table-row ${isSelected ? 'selected-row' : ''}`;
+                row.innerHTML = `
+                    <td class="px-3 sm:px-6 py-4">
+                        <input type="checkbox" ${isSelected ? 'checked' : ''} 
+                               onchange="toggleStudentSelection(${globalIndex})" 
+                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                    </td>
+                    <td class="px-3 sm:px-6 py-4 text-sm font-medium text-gray-900">${student.id}</td>
+                    <td class="px-3 sm:px-6 py-4 text-sm text-gray-900">${student.name}</td>
+                    <td class="px-3 sm:px-6 py-4 text-sm text-gray-900">
+                        <span class="px-2 py-1 text-xs font-semibold rounded-full ${student.gender === 'ชาย' ? 'bg-blue-100 text-blue-800' : 'bg-pink-100 text-pink-800'}">
+                            ${student.gender}
+                        </span>
+                    </td>
+                    <td class="px-3 sm:px-6 py-4 text-sm text-gray-900">${student.grade}</td>
+                    <td class="px-3 sm:px-6 py-4 text-sm text-gray-900">${student.school}</td>
+                    <td class="px-3 sm:px-6 py-4 text-sm text-gray-900">${student.year}</td>
+                    <td class="px-3 sm:px-6 py-4 text-sm font-medium space-x-2">
+                        <button onclick="editStudent(${globalIndex})" class="text-blue-600 hover:text-blue-900 p-1">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button onclick="copyStudent(${globalIndex})" class="text-green-600 hover:text-green-900 p-1">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                        <button onclick="deleteStudent(${globalIndex})" class="text-red-600 hover:text-red-900 p-1">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+
+                // Mobile card
+                const card = document.createElement('div');
+                card.className = `bg-gray-50 rounded-lg p-4 border-l-4 ${isSelected ? 'border-blue-500 bg-blue-50' : 'border-gray-300'}`;
+                card.innerHTML = `
+                    <div class="flex items-start justify-between mb-3">
+                        <div class="flex items-center space-x-3">
+                            <input type="checkbox" ${isSelected ? 'checked' : ''} 
+                                   onchange="toggleStudentSelection(${globalIndex})" 
+                                   class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                            <div>
+                                <h4 class="font-semibold text-gray-900">${student.name}</h4>
+                                <p class="text-sm text-gray-600">${student.id}</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-1 text-xs font-semibold rounded-full ${student.gender === 'ชาย' ? 'bg-blue-100 text-blue-800' : 'bg-pink-100 text-pink-800'}">
+                            ${student.gender}
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-sm mb-3">
+                        <div>
+                            <span class="text-gray-500">ชั้นเรียน:</span>
+                            <span class="font-medium">${student.grade}</span>
+                        </div>
+                        <div>
+                            <span class="text-gray-500">ปีการศึกษา:</span>
+                            <span class="font-medium">${student.year}</span>
+                        </div>
+                        <div class="col-span-2">
+                            <span class="text-gray-500">โรงเรียน:</span>
+                            <span class="font-medium">${student.school}</span>
+                        </div>
+                    </div>
+                    <div class="flex justify-end space-x-2">
+                        <button onclick="editStudent(${globalIndex})" class="px-3 py-1 bg-blue-100 text-blue-700 rounded-lg text-sm hover:bg-blue-200">
+                            <i class="fas fa-edit mr-1"></i>แก้ไข
+                        </button>
+                        <button onclick="copyStudent(${globalIndex})" class="px-3 py-1 bg-green-100 text-green-700 rounded-lg text-sm hover:bg-green-200">
+                            <i class="fas fa-copy mr-1"></i>คัดลอก
+                        </button>
+                        <button onclick="deleteStudent(${globalIndex})" class="px-3 py-1 bg-red-100 text-red-700 rounded-lg text-sm hover:bg-red-200">
+                            <i class="fas fa-trash mr-1"></i>ลบ
+                        </button>
+                    </div>
+                `;
+                mobileCards.appendChild(card);
+            });
+
+            updatePagination();
+            updateBulkActionsBar();
+        }
+
+        function updatePagination() {
+            const totalPages = Math.ceil(filteredData.length / itemsPerPage);
+            const startIndex = (currentPage - 1) * itemsPerPage + 1;
+            const endIndex = Math.min(currentPage * itemsPerPage, filteredData.length);
+
+            document.getElementById('showingFrom').textContent = filteredData.length > 0 ? startIndex : 0;
+            document.getElementById('showingTo').textContent = endIndex;
+            document.getElementById('totalRecords').textContent = filteredData.length;
+            document.getElementById('pageInfo').textContent = `หน้า ${currentPage} จาก ${totalPages}`;
+
+            document.getElementById('prevBtn').disabled = currentPage === 1;
+            document.getElementById('nextBtn').disabled = currentPage === totalPages || totalPages === 0;
+        }
+
+        function previousPage() {
+            if (currentPage > 1) {
+                currentPage--;
+                updateTable();
+            }
+        }
+
+        function nextPage() {
+            const totalPages = Math.ceil(filteredData.length / itemsPerPage);
+            if (currentPage < totalPages) {
+                currentPage++;
+                updateTable();
+            }
+        }
+
+        // Selection functions
+        function toggleStudentSelection(index) {
+            if (selectedStudents.has(index)) {
+                selectedStudents.delete(index);
+            } else {
+                selectedStudents.add(index);
+            }
+            updateTable();
+        }
+
+        function toggleSelectAll() {
+            const checkbox = document.getElementById('selectAllCheckbox');
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = Math.min(startIndex + itemsPerPage, filteredData.length);
+
+            if (checkbox.checked) {
+                for (let i = startIndex; i < endIndex; i++) {
+                    selectedStudents.add(i);
+                }
+            } else {
+                for (let i = startIndex; i < endIndex; i++) {
+                    selectedStudents.delete(i);
+                }
+            }
+            updateTable();
+        }
+
+        function selectAllVisible() {
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = Math.min(startIndex + itemsPerPage, filteredData.length);
+            
+            for (let i = startIndex; i < endIndex; i++) {
+                selectedStudents.add(i);
+            }
+            updateTable();
+            showNotification('เลือกข้อมูลในหน้านี้ทั้งหมดแล้ว', 'success');
+        }
+
+        function selectAll() {
+            selectedStudents.clear();
+            for (let i = 0; i < filteredData.length; i++) {
+                selectedStudents.add(i);
+            }
+            updateTable();
+            showNotification(`เลือกข้อมูลทั้งหมด ${filteredData.length} รายการแล้ว`, 'success');
+        }
+
+        function clearSelection() {
+            selectedStudents.clear();
+            document.getElementById('selectAllCheckbox').checked = false;
+            updateTable();
+        }
+
+        function updateBulkActionsBar() {
+            const bulkActionsBar = document.getElementById('bulkActionsBar');
+            const selectedCount = selectedStudents.size;
+            
+            if (selectedCount > 0) {
+                bulkActionsBar.classList.add('show');
+                document.getElementById('selectedCount').textContent = `${selectedCount} รายการที่เลือก`;
+            } else {
+                bulkActionsBar.classList.remove('show');
+            }
+        }
+
+        // CRUD functions
+        function addStudent() {
+            editingIndex = -1;
+            document.getElementById('modalTitle').textContent = 'เพิ่มนักเรียนใหม่';
+            document.getElementById('studentForm').reset();
+            document.getElementById('studentModal').classList.remove('hidden');
+        }
+
+        function editStudent(index) {
+            editingIndex = index;
+            const student = filteredData[index];
+            
+            document.getElementById('modalTitle').textContent = 'แก้ไขข้อมูลนักเรียน';
+            document.getElementById('studentId').value = student.id;
+            document.getElementById('studentName').value = student.name;
+            document.getElementById('studentGender').value = student.gender;
+            document.getElementById('studentGrade').value = student.grade;
+            document.getElementById('studentSchool').value = student.school;
+            document.getElementById('studentYear').value = student.year;
+            
+            document.getElementById('studentModal').classList.remove('hidden');
+        }
+
+        function copyStudent(index) {
+            const student = filteredData[index];
+            const newStudent = {
+                ...student,
+                id: generateNewId(),
+                name: student.name + ' (สำเนา)'
+            };
+            
+            studentsData.push(newStudent);
+            applyFilters();
+            populateFilters();
+            showNotification('คัดลอกข้อมูลนักเรียนแล้ว', 'success');
+        }
+
+        function saveStudent() {
+            const studentData = {
+                id: document.getElementById('studentId').value,
+                name: document.getElementById('studentName').value,
+                gender: document.getElementById('studentGender').value,
+                grade: document.getElementById('studentGrade').value,
+                school: document.getElementById('studentSchool').value,
+                year: parseInt(document.getElementById('studentYear').value)
+            };
+
+            // Check for duplicate ID
+            const existingIndex = studentsData.findIndex(s => s.id === studentData.id);
+            if (existingIndex !== -1 && existingIndex !== editingIndex) {
+                showNotification('รหัสนักเรียนซ้ำ กรุณาใช้รหัสอื่น', 'error');
+                return;
+            }
+
+            if (editingIndex === -1) {
+                studentsData.push(studentData);
+                showNotification('เพิ่มนักเรียนใหม่แล้ว', 'success');
+            } else {
+                studentsData[editingIndex] = studentData;
+                showNotification('แก้ไขข้อมูลนักเรียนแล้ว', 'success');
+            }
+
+            closeModal();
+            applyFilters();
+            populateFilters();
+            updateDashboard();
+        }
+
+        function deleteStudent(index) {
+            const student = filteredData[index];
+            showConfirmModal(
+                `คุณต้องการลบข้อมูลนักเรียน "${student.name}" หรือไม่?`,
+                () => {
+                    const originalIndex = studentsData.findIndex(s => s.id === student.id);
+                    if (originalIndex !== -1) {
+                        studentsData.splice(originalIndex, 1);
+                        applyFilters();
+                        populateFilters();
+                        updateDashboard();
+                        clearSelection();
+                        showNotification('ลบข้อมูลนักเรียนแล้ว', 'success');
+                    }
+                }
+            );
+        }
+
+        function deleteSelected() {
+            if (selectedStudents.size === 0) {
+                showNotification('กรุณาเลือกข้อมูลที่ต้องการลบ', 'warning');
+                return;
+            }
+
+            const selectedData = Array.from(selectedStudents).map(index => filteredData[index]);
+            const message = `คุณต้องการลบข้อมูลนักเรียน ${selectedStudents.size} รายการหรือไม่?`;
+            
+            showConfirmModal(message, () => {
+                // Create backup before deletion
+                dataBackup = [...studentsData];
+                
+                // Remove selected students
+                const idsToDelete = selectedData.map(s => s.id);
+                studentsData = studentsData.filter(s => !idsToDelete.includes(s.id));
+                
+                applyFilters();
+                populateFilters();
+                updateDashboard();
+                clearSelection();
+                showNotification(`ลบข้อมูลนักเรียน ${selectedData.length} รายการแล้ว`, 'success');
+            }, selectedData);
+        }
+
+        function deleteAllData() {
+            const message = 'คุณต้องการลบข้อมูลทั้งหมดหรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้';
+            
+            showConfirmModal(message, () => {
+                if (document.getElementById('deleteAllInput').value === 'DELETE ALL') {
+                    dataBackup = [...studentsData];
+                    studentsData = [];
+                    applyFilters();
+                    populateFilters();
+                    updateDashboard();
+                    clearSelection();
+                    showNotification('ลบข้อมูลทั้งหมดแล้ว', 'success');
+                    closeConfirmModal();
+                } else {
+                    showNotification('กรุณาพิมพ์ "DELETE ALL" เพื่อยืนยัน', 'error');
+                }
+            }, null, true);
+        }
+
+        function restoreBackup() {
+            if (dataBackup.length === 0) {
+                showNotification('ไม่มีข้อมูลสำรองให้กู้คืน', 'warning');
+                return;
+            }
+
+            studentsData = [...dataBackup];
+            applyFilters();
+            populateFilters();
+            updateDashboard();
+            clearSelection();
+            showNotification('กู้คืนข้อมูลจากสำรองแล้ว', 'success');
+        }
+
+        function resetToSampleData() {
+            showConfirmModal(
+                'คุณต้องการรีเซ็ตเป็นข้อมูลตัวอย่างหรือไม่? ข้อมูลปัจจุบันจะถูกแทนที่',
+                () => {
+                    dataBackup = [...studentsData];
+                    studentsData = [...sampleData];
+                    applyFilters();
+                    populateFilters();
+                    updateDashboard();
+                    clearSelection();
+                    showNotification('รีเซ็ตเป็นข้อมูลตัวอย่างแล้ว', 'success');
+                }
+            );
+        }
+
+        // Enhanced file handling functions
+        let pendingImportData = [];
+        let importResults = { success: 0, warning: 0, error: 0, skipped: 0, messages: [] };
+        let importHistory = JSON.parse(localStorage.getItem('importHistory') || '[]');
+
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('fileInput');
+
+            // Click to select files
+            dropZone.addEventListener('click', () => {
+                fileInput.click();
+            });
+
+            // Drag and drop events
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-blue-400', 'bg-blue-50');
+            });
+
+            dropZone.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-blue-400', 'bg-blue-50');
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-blue-400', 'bg-blue-50');
+                
+                const files = Array.from(e.dataTransfer.files);
+                handleFileSelection(files);
+            });
+
+            // File input change
+            fileInput.addEventListener('change', (e) => {
+                const files = Array.from(e.target.files);
+                handleFileSelection(files);
+            });
+        }
+
+        function handleFileSelection(files) {
+            const validFiles = files.filter(file => {
+                const validTypes = ['.csv', '.xlsx', '.xls'];
+                const fileExtension = '.' + file.name.split('.').pop().toLowerCase();
+                return validTypes.includes(fileExtension) && file.size <= 10 * 1024 * 1024; // 10MB limit
+            });
+
+            if (validFiles.length === 0) {
+                showNotification('กรุณาเลือกไฟล์ที่ถูกต้อง (CSV, XLSX, XLS) และขนาดไม่เกิน 10MB', 'error');
+                return;
+            }
+
+            if (validFiles.length > 1) {
+                showNotification('กรุณาเลือกไฟล์เพียงไฟล์เดียว', 'warning');
+                return;
+            }
+
+            const file = validFiles[0];
+            showUploadProgress();
+            
+            // Enable process button
+            document.getElementById('processBtn').disabled = false;
+            document.getElementById('processBtn').innerHTML = `<i class="fas fa-cogs mr-2"></i>ประมวลผล: ${file.name}`;
+
+            // Store file for processing
+            window.selectedFile = file;
+            
+            setTimeout(() => {
+                hideUploadProgress();
+                showNotification(`เลือกไฟล์ ${file.name} แล้ว กรุณากดประมวลผลข้อมูล`, 'success');
+            }, 1000);
+        }
+
+        function showUploadProgress() {
+            document.getElementById('dropZoneContent').classList.add('hidden');
+            document.getElementById('uploadProgress').classList.remove('hidden');
+            
+            let progress = 0;
+            const progressBar = document.getElementById('progressBar');
+            const interval = setInterval(() => {
+                progress += 10;
+                progressBar.style.width = progress + '%';
+                if (progress >= 100) {
+                    clearInterval(interval);
+                }
+            }, 100);
+        }
+
+        function hideUploadProgress() {
+            document.getElementById('dropZoneContent').classList.remove('hidden');
+            document.getElementById('uploadProgress').classList.add('hidden');
+            document.getElementById('progressBar').style.width = '0%';
+        }
+
+        function processUpload() {
+            if (!window.selectedFile) {
+                showNotification('กรุณาเลือกไฟล์ก่อน', 'warning');
+                return;
+            }
+
+            const file = window.selectedFile;
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                try {
+                    let rawData;
+                    if (file.name.endsWith('.csv')) {
+                        rawData = parseCSV(e.target.result);
+                    } else {
+                        const workbook = XLSX.read(e.target.result, { type: 'binary' });
+                        const sheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[sheetName];
+                        rawData = XLSX.utils.sheet_to_json(worksheet);
+                    }
+                    
+                    validateAndProcessData(rawData, file.name);
+                } catch (error) {
+                    showNotification('เกิดข้อผิดพลาดในการอ่านไฟล์: ' + error.message, 'error');
+                }
+            };
+            
+            if (file.name.endsWith('.csv')) {
+                reader.readAsText(file, 'UTF-8');
+            } else {
+                reader.readAsBinaryString(file);
+            }
+        }
+
+        function validateAndProcessData(rawData, filename) {
+            const duplicateHandling = document.getElementById('duplicateHandling').value;
+            const validationLevel = document.getElementById('validationLevel').value;
+            
+            // Reset results
+            importResults = { success: 0, warning: 0, error: 0, skipped: 0, messages: [] };
+            pendingImportData = [];
+
+            // Column mapping
+            const columnMap = {
+                'รหัสนักเรียน': ['id', 'รหัสนักเรียน', 'student_id', 'studentId'],
+                'ชื่อ-นามสกุล': ['name', 'ชื่อ-นามสกุล', 'ชื่อ', 'fullname', 'student_name'],
+                'เพศ': ['gender', 'เพศ', 'sex'],
+                'ชั้นเรียน': ['grade', 'ชั้นเรียน', 'class', 'classroom'],
+                'โรงเรียน': ['school', 'โรงเรียน', 'school_name'],
+                'ปีการศึกษา': ['year', 'ปีการศึกษา', 'academic_year', 'academicYear']
+            };
+
+            rawData.forEach((row, index) => {
+                const rowNumber = index + 2; // +2 because index starts at 0 and we skip header
+                const student = {};
+                let hasError = false;
+                let hasWarning = false;
+
+                // Map columns
+                Object.keys(columnMap).forEach(standardKey => {
+                    const possibleKeys = columnMap[standardKey];
+                    const foundKey = possibleKeys.find(key => row.hasOwnProperty(key));
+                    if (foundKey) {
+                        student[standardKey] = row[foundKey];
+                    }
+                });
+
+                // Validation based on level
+                if (validationLevel === 'strict') {
+                    const requiredFields = ['รหัสนักเรียน', 'ชื่อ-นามสกุล', 'เพศ', 'ชั้นเรียน', 'โรงเรียน', 'ปีการศึกษา'];
+                    requiredFields.forEach(field => {
+                        if (!student[field] || student[field].toString().trim() === '') {
+                            importResults.messages.push({
+                                type: 'error',
+                                row: rowNumber,
+                                message: `ขาดข้อมูล: ${field}`
+                            });
+                            hasError = true;
+                        }
+                    });
+                } else if (validationLevel === 'moderate') {
+                    if (!student['รหัสนักเรียน'] || !student['ชื่อ-นามสกุล']) {
+                        importResults.messages.push({
+                            type: 'error',
+                            row: rowNumber,
+                            message: 'ต้องมีรหัสนักเรียนและชื่อ-นามสกุล'
+                        });
+                        hasError = true;
+                    }
+                } else if (validationLevel === 'loose') {
+                    // Auto-fill missing data
+                    if (!student['รหัสนักเรียน']) {
+                        student['รหัสนักเรียน'] = generateNewId();
+                        hasWarning = true;
+                        importResults.messages.push({
+                            type: 'warning',
+                            row: rowNumber,
+                            message: `สร้างรหัสนักเรียนอัตโนมัติ: ${student['รหัสนักเรียน']}`
+                        });
+                    }
+                    if (!student['ชื่อ-นามสกุล']) {
+                        importResults.messages.push({
+                            type: 'error',
+                            row: rowNumber,
+                            message: 'ต้องมีชื่อ-นามสกุล'
+                        });
+                        hasError = true;
+                    }
+                    if (!student['เพศ']) {
+                        student['เพศ'] = 'ไม่ระบุ';
+                        hasWarning = true;
+                    }
+                    if (!student['ชั้นเรียน']) {
+                        student['ชั้นเรียน'] = 'ไม่ระบุ';
+                        hasWarning = true;
+                    }
+                    if (!student['โรงเรียน']) {
+                        student['โรงเรียน'] = 'ไม่ระบุ';
+                        hasWarning = true;
+                    }
+                    if (!student['ปีการศึกษา']) {
+                        student['ปีการศึกษา'] = new Date().getFullYear() + 543;
+                        hasWarning = true;
+                    }
+                }
+
+                // Validate gender
+                if (student['เพศ'] && !['ชาย', 'หญิง', 'ไม่ระบุ'].includes(student['เพศ'])) {
+                    importResults.messages.push({
+                        type: 'error',
+                        row: rowNumber,
+                        message: `เพศไม่ถูกต้อง: ${student['เพศ']} (ต้องเป็น ชาย, หญิง, หรือ ไม่ระบุ)`
+                    });
+                    hasError = true;
+                }
+
+                // Validate year
+                if (student['ปีการศึกษา']) {
+                    const year = parseInt(student['ปีการศึกษา']);
+                    if (isNaN(year) || year < 2500 || year > 2600) {
+                        importResults.messages.push({
+                            type: 'error',
+                            row: rowNumber,
+                            message: `ปีการศึกษาไม่ถูกต้อง: ${student['ปีการศึกษา']}`
+                        });
+                        hasError = true;
+                    } else {
+                        student['ปีการศึกษา'] = year;
+                    }
+                }
+
+                // Check for duplicates
+                if (student['รหัสนักเรียน']) {
+                    const existingIndex = studentsData.findIndex(s => s.id === student['รหัสนักเรียน']);
+                    if (existingIndex !== -1) {
+                        if (duplicateHandling === 'skip') {
+                            importResults.messages.push({
+                                type: 'info',
+                                row: rowNumber,
+                                message: `ข้ามข้อมูลซ้ำ: ${student['รหัสนักเรียน']}`
+                            });
+                            importResults.skipped++;
+                            return;
+                        } else if (duplicateHandling === 'add') {
+                            student['รหัสนักเรียน'] = generateNewId();
+                            importResults.messages.push({
+                                type: 'warning',
+                                row: rowNumber,
+                                message: `สร้างรหัสใหม่สำหรับข้อมูลซ้ำ: ${student['รหัสนักเรียน']}`
+                            });
+                            hasWarning = true;
+                        }
+                        // For 'update' mode, we'll handle it during import confirmation
+                    }
+                }
+
+                if (hasError) {
+                    importResults.error++;
+                } else if (hasWarning) {
+                    importResults.warning++;
+                    // Convert to standard format
+                    const standardStudent = {
+                        id: student['รหัสนักเรียน'],
+                        name: student['ชื่อ-นามสกุล'],
+                        gender: student['เพศ'],
+                        grade: student['ชั้นเรียน'],
+                        school: student['โรงเรียน'],
+                        year: student['ปีการศึกษา']
+                    };
+                    pendingImportData.push({ ...standardStudent, _rowNumber: rowNumber, _isDuplicate: false });
+                } else {
+                    importResults.success++;
+                    // Convert to standard format
+                    const standardStudent = {
+                        id: student['รหัสนักเรียน'],
+                        name: student['ชื่อ-นามสกุล'],
+                        gender: student['เพศ'],
+                        grade: student['ชั้นเรียน'],
+                        school: student['โรงเรียน'],
+                        year: student['ปีการศึกษา']
+                    };
+                    pendingImportData.push({ ...standardStudent, _rowNumber: rowNumber, _isDuplicate: false });
+                }
+            });
+
+            // Show results
+            showImportResults(filename);
+        }
+
+        function showImportResults(filename) {
+            const resultsDiv = document.getElementById('importResults');
+            resultsDiv.classList.remove('hidden');
+
+            // Update counters
+            document.getElementById('successCount').textContent = importResults.success;
+            document.getElementById('warningCount').textContent = importResults.warning;
+            document.getElementById('errorCount').textContent = importResults.error;
+            document.getElementById('skippedCount').textContent = importResults.skipped;
+
+            // Show messages
+            const messagesDiv = document.getElementById('importMessages');
+            messagesDiv.innerHTML = '';
+
+            if (importResults.messages.length === 0) {
+                messagesDiv.innerHTML = '<div class="text-green-600 text-sm">ไม่พบข้อผิดพลาด ข้อมูลพร้อมนำเข้า</div>';
+            } else {
+                importResults.messages.forEach(msg => {
+                    const messageDiv = document.createElement('div');
+                    messageDiv.className = `text-sm p-2 rounded ${
+                        msg.type === 'error' ? 'bg-red-50 text-red-700' :
+                        msg.type === 'warning' ? 'bg-yellow-50 text-yellow-700' :
+                        'bg-blue-50 text-blue-700'
+                    }`;
+                    messageDiv.innerHTML = `<strong>แถว ${msg.row}:</strong> ${msg.message}`;
+                    messagesDiv.appendChild(messageDiv);
+                });
+            }
+
+            // Show/hide export errors button
+            if (importResults.error > 0) {
+                document.getElementById('exportErrorsBtn').classList.remove('hidden');
+            } else {
+                document.getElementById('exportErrorsBtn').classList.add('hidden');
+            }
+
+            // Enable/disable confirm button
+            const confirmBtn = document.getElementById('confirmImportBtn');
+            if (importResults.success > 0 || importResults.warning > 0) {
+                confirmBtn.disabled = false;
+                confirmBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            } else {
+                confirmBtn.disabled = true;
+                confirmBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function confirmImport() {
+            if (pendingImportData.length === 0) {
+                showNotification('ไม่มีข้อมูลให้นำเข้า', 'warning');
+                return;
+            }
+
+            const duplicateHandling = document.getElementById('duplicateHandling').value;
+            let importedCount = 0;
+            let updatedCount = 0;
+
+            pendingImportData.forEach(student => {
+                const existingIndex = studentsData.findIndex(s => s.id === student.id);
+                
+                if (existingIndex !== -1 && duplicateHandling === 'update') {
+                    // Update existing student
+                    studentsData[existingIndex] = {
+                        id: student.id,
+                        name: student.name,
+                        gender: student.gender,
+                        grade: student.grade,
+                        school: student.school,
+                        year: student.year
+                    };
+                    updatedCount++;
+                } else if (existingIndex === -1) {
+                    // Add new student
+                    studentsData.push({
+                        id: student.id,
+                        name: student.name,
+                        gender: student.gender,
+                        grade: student.grade,
+                        school: student.school,
+                        year: student.year
+                    });
+                    importedCount++;
+                }
+            });
+
+            // Save to import history
+            const historyEntry = {
+                timestamp: new Date().toISOString(),
+                filename: window.selectedFile.name,
+                imported: importedCount,
+                updated: updatedCount,
+                errors: importResults.error,
+                warnings: importResults.warning
+            };
+            importHistory.unshift(historyEntry);
+            if (importHistory.length > 10) importHistory.pop(); // Keep only last 10 imports
+            localStorage.setItem('importHistory', JSON.stringify(importHistory));
+
+            // Update UI
+            applyFilters();
+            populateFilters();
+            updateDashboard();
+            cancelImport();
+
+            showNotification(`นำเข้าข้อมูลสำเร็จ: ${importedCount} รายการใหม่, ${updatedCount} รายการอัปเดต`, 'success');
+        }
+
+        function cancelImport() {
+            document.getElementById('importResults').classList.add('hidden');
+            document.getElementById('processBtn').disabled = true;
+            document.getElementById('processBtn').innerHTML = '<i class="fas fa-cogs mr-2"></i>ประมวลผลข้อมูล';
+            pendingImportData = [];
+            window.selectedFile = null;
+            document.getElementById('fileInput').value = '';
+        }
+
+        function downloadTemplate() {
+            const templateData = [
+                {
+                    'รหัสนักเรียน': 'S001',
+                    'ชื่อ-นามสกุล': 'สมชาย ใจดี',
+                    'เพศ': 'ชาย',
+                    'ชั้นเรียน': 'ม.1/1',
+                    'โรงเรียน': 'โรงเรียนตัวอย่าง',
+                    'ปีการศึกษา': 2567
+                },
+                {
+                    'รหัสนักเรียน': 'S002',
+                    'ชื่อ-นามสกุล': 'สมหญิง สวยงาม',
+                    'เพศ': 'หญิง',
+                    'ชั้นเรียน': 'ม.1/2',
+                    'โรงเรียน': 'โรงเรียนตัวอย่าง',
+                    'ปีการศึกษา': 2567
+                }
+            ];
+
+            const ws = XLSX.utils.json_to_sheet(templateData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'แม่แบบข้อมูลนักเรียน');
+            XLSX.writeFile(wb, 'แม่แบบข้อมูลนักเรียน.xlsx');
+            
+            showNotification('ดาวน์โหลดแม่แบบสำเร็จ', 'success');
+        }
+
+        function showImportHistory() {
+            if (importHistory.length === 0) {
+                showNotification('ไม่มีประวัติการนำเข้าข้อมูล', 'info');
+                return;
+            }
+
+            let historyHtml = '<div class="space-y-2">';
+            importHistory.forEach(entry => {
+                const date = new Date(entry.timestamp).toLocaleString('th-TH');
+                historyHtml += `
+                    <div class="bg-gray-50 p-3 rounded-lg">
+                        <div class="font-medium">${entry.filename}</div>
+                        <div class="text-sm text-gray-600">${date}</div>
+                        <div class="text-sm">
+                            <span class="text-green-600">นำเข้า: ${entry.imported}</span> | 
+                            <span class="text-blue-600">อัปเดต: ${entry.updated}</span> | 
+                            <span class="text-yellow-600">คำเตือน: ${entry.warnings}</span> | 
+                            <span class="text-red-600">ข้อผิดพลาด: ${entry.errors}</span>
+                        </div>
+                    </div>
+                `;
+            });
+            historyHtml += '</div>';
+
+            // Show in a simple alert for now (could be enhanced with a modal)
+            const historyWindow = window.open('', '_blank', 'width=600,height=400');
+            historyWindow.document.write(`
+                <html>
+                    <head><title>ประวัติการนำเข้าข้อมูล</title></head>
+                    <body style="font-family: Arial, sans-serif; padding: 20px;">
+                        <h2>ประวัติการนำเข้าข้อมูล</h2>
+                        ${historyHtml}
+                    </body>
+                </html>
+            `);
+        }
+
+        function exportErrors() {
+            const errorMessages = importResults.messages.filter(msg => msg.type === 'error');
+            if (errorMessages.length === 0) {
+                showNotification('ไม่มีข้อผิดพลาดให้ส่งออก', 'info');
+                return;
+            }
+
+            const errorData = errorMessages.map(msg => ({
+                'แถว': msg.row,
+                'ข้อผิดพลาด': msg.message
+            }));
+
+            const ws = XLSX.utils.json_to_sheet(errorData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'ข้อผิดพลาด');
+            XLSX.writeFile(wb, 'ข้อผิดพลาดการนำเข้า.xlsx');
+            
+            showNotification('ส่งออกรายการข้อผิดพลาดสำเร็จ', 'success');
+        }
+
+        function uploadFile() {
+            // Legacy function - redirect to new process
+            processUpload();
+        }
+
+        function parseCSV(text) {
+            const lines = text.split('\n');
+            const headers = lines[0].split(',').map(h => h.trim());
+            const data = [];
+            
+            for (let i = 1; i < lines.length; i++) {
+                if (lines[i].trim()) {
+                    const values = lines[i].split(',').map(v => v.trim());
+                    const row = {};
+                    headers.forEach((header, index) => {
+                        row[header] = values[index] || '';
+                    });
+                    data.push(row);
+                }
+            }
+            
+            return data;
+        }
+
+        function processImportedData(data) {
+            const newStudents = data.map(row => ({
+                id: row.id || row['รหัสนักเรียน'] || generateNewId(),
+                name: row.name || row['ชื่อ-นามสกุล'] || '',
+                gender: row.gender || row['เพศ'] || '',
+                grade: row.grade || row['ชั้นเรียน'] || '',
+                school: row.school || row['โรงเรียน'] || '',
+                year: parseInt(row.year || row['ปีการศึกษา']) || new Date().getFullYear() + 543
+            })).filter(student => student.name && student.id);
+
+            studentsData = [...studentsData, ...newStudents];
+            applyFilters();
+            populateFilters();
+            updateDashboard();
+        }
+
+        function exportSelected() {
+            if (selectedStudents.size === 0) {
+                showNotification('กรุณาเลือกข้อมูลที่ต้องการส่งออก', 'warning');
+                return;
+            }
+
+            const selectedData = Array.from(selectedStudents).map(index => filteredData[index]);
+            exportToExcelData(selectedData, 'ข้อมูลนักเรียนที่เลือก');
+        }
+
+        function exportAllData() {
+            exportToExcelData(studentsData, 'ข้อมูลนักเรียนทั้งหมด');
+        }
+
+        function exportToExcel() {
+            const format = document.getElementById('excelFormat').value;
+            let dataToExport;
+            let filename;
+
+            switch (format) {
+                case 'filtered':
+                    dataToExport = filteredData;
+                    filename = 'ข้อมูลนักเรียนที่กรองแล้ว';
+                    break;
+                case 'summary':
+                    dataToExport = generateSummaryData();
+                    filename = 'สรุปข้อมูลนักเรียน';
+                    break;
+                default:
+                    dataToExport = studentsData;
+                    filename = 'ข้อมูลนักเรียนทั้งหมด';
+            }
+
+            exportToExcelData(dataToExport, filename);
+        }
+
+        function exportToExcelData(data, filename) {
+            const ws = XLSX.utils.json_to_sheet(data.map(student => ({
+                'รหัสนักเรียน': student.id,
+                'ชื่อ-นามสกุล': student.name,
+                'เพศ': student.gender,
+                'ชั้นเรียน': student.grade,
+                'โรงเรียน': student.school,
+                'ปีการศึกษา': student.year
+            })));
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'ข้อมูลนักเรียน');
+            XLSX.writeFile(wb, `${filename}.xlsx`);
+            
+            showNotification('ส่งออกข้อมูลสำเร็จ', 'success');
+        }
+
+        function generateSummaryData() {
+            const schools = [...new Set(studentsData.map(s => s.school))];
+            return schools.map(school => {
+                const schoolStudents = studentsData.filter(s => s.school === school);
+                const maleCount = schoolStudents.filter(s => s.gender === 'ชาย').length;
+                const femaleCount = schoolStudents.filter(s => s.gender === 'หญิง').length;
+                
+                return {
+                    school: school,
+                    total: schoolStudents.length,
+                    male: maleCount,
+                    female: femaleCount,
+                    classrooms: new Set(schoolStudents.map(s => s.grade)).size
+                };
+            });
+        }
+
+        // Report functions
+        function generatePDFReport() {
+            const reportType = document.getElementById('pdfReportType').value;
+            showNotification('กำลังสร้างรายงาน PDF...', 'info');
+            
+            // Simulate PDF generation
+            setTimeout(() => {
+                showNotification('สร้างรายงาน PDF สำเร็จ (Demo)', 'success');
+            }, 2000);
+        }
+
+        // Utility functions
+        function generateNewId() {
+            const maxId = Math.max(...studentsData.map(s => parseInt(s.id.replace('S', '')) || 0));
+            return `S${String(maxId + 1).padStart(3, '0')}`;
+        }
+
+        function closeModal() {
+            document.getElementById('studentModal').classList.add('hidden');
+        }
+
+        function showConfirmModal(message, onConfirm, itemsToShow = null, requireDeleteAll = false) {
+            document.getElementById('confirmMessage').textContent = message;
+            
+            const confirmDetails = document.getElementById('confirmDetails');
+            const deleteList = document.getElementById('deleteList');
+            const deleteAllConfirm = document.getElementById('deleteAllConfirm');
+            
+            if (itemsToShow && itemsToShow.length > 0) {
+                confirmDetails.classList.remove('hidden');
+                deleteList.innerHTML = '';
+                itemsToShow.slice(0, 5).forEach(item => {
+                    const li = document.createElement('li');
+                    li.textContent = `${item.id} - ${item.name}`;
+                    deleteList.appendChild(li);
+                });
+                if (itemsToShow.length > 5) {
+                    const li = document.createElement('li');
+                    li.textContent = `และอีก ${itemsToShow.length - 5} รายการ...`;
+                    li.className = 'text-gray-500';
+                    deleteList.appendChild(li);
+                }
+            } else {
+                confirmDetails.classList.add('hidden');
+            }
+            
+            if (requireDeleteAll) {
+                deleteAllConfirm.classList.remove('hidden');
+                document.getElementById('deleteAllInput').value = '';
+            } else {
+                deleteAllConfirm.classList.add('hidden');
+            }
+            
+            pendingAction = onConfirm;
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+            pendingAction = null;
+        }
+
+        function confirmAction() {
+            if (pendingAction) {
+                pendingAction();
+                closeConfirmModal();
+            }
+        }
+
+        function toggleAdvancedOptions() {
+            const menu = document.getElementById('advancedOptions');
+            menu.classList.toggle('hidden');
+        }
+
+        // Bulk edit functions
+        function setupBulkEditListeners() {
+            const checkboxes = ['updateGender', 'updateGrade', 'updateSchool', 'updateYear', 'updateNamePrefix'];
+            const inputs = ['bulkGender', 'bulkGrade', 'bulkSchool', 'bulkYear', 'namePrefix', 'prefixPosition'];
+            
+            checkboxes.forEach(checkboxId => {
+                document.getElementById(checkboxId).addEventListener('change', function() {
+                    const relatedInputs = getRelatedInputs(checkboxId);
+                    relatedInputs.forEach(inputId => {
+                        document.getElementById(inputId).disabled = !this.checked;
+                    });
+                });
+            });
+        }
+
+        function getRelatedInputs(checkboxId) {
+            const mapping = {
+                'updateGender': ['bulkGender'],
+                'updateGrade': ['bulkGrade'],
+                'updateSchool': ['bulkSchool'],
+                'updateYear': ['bulkYear'],
+                'updateNamePrefix': ['namePrefix', 'prefixPosition']
+            };
+            return mapping[checkboxId] || [];
+        }
+
+        function bulkEdit() {
+            if (selectedStudents.size === 0) {
+                showNotification('กรุณาเลือกข้อมูลที่ต้องการแก้ไข', 'warning');
+                return;
+            }
+
+            document.getElementById('bulkEditCount').textContent = selectedStudents.size;
+            
+            // Reset form
+            document.getElementById('bulkEditForm').reset();
+            const checkboxes = ['updateGender', 'updateGrade', 'updateSchool', 'updateYear', 'updateNamePrefix'];
+            checkboxes.forEach(id => {
+                document.getElementById(id).checked = false;
+                const relatedInputs = getRelatedInputs(id);
+                relatedInputs.forEach(inputId => {
+                    document.getElementById(inputId).disabled = true;
+                });
+            });
+            
+            document.getElementById('bulkEditPreview').classList.add('hidden');
+            document.getElementById('bulkEditModal').classList.remove('hidden');
+        }
+
+        function previewBulkEdit() {
+            const selectedData = Array.from(selectedStudents).map(index => filteredData[index]);
+            const previewList = document.getElementById('previewList');
+            const previewDiv = document.getElementById('bulkEditPreview');
+            
+            previewList.innerHTML = '';
+            
+            const changes = getBulkEditChanges();
+            if (Object.keys(changes).length === 0) {
+                showNotification('กรุณาเลือกฟิลด์ที่ต้องการเปลี่ยนแปลง', 'warning');
+                return;
+            }
+
+            selectedData.slice(0, 5).forEach(student => {
+                const preview = document.createElement('div');
+                preview.className = 'flex justify-between items-center py-1 border-b border-gray-200';
+                
+                const original = `${student.name} (${student.id})`;
+                const updated = applyChangesToStudent(student, changes, true);
+                
+                preview.innerHTML = `
+                    <div class="flex-1">
+                        <div class="text-gray-600">${original}</div>
+                        <div class="text-blue-600 font-medium">${updated}</div>
+                    </div>
+                `;
+                previewList.appendChild(preview);
+            });
+
+            if (selectedData.length > 5) {
+                const moreDiv = document.createElement('div');
+                moreDiv.className = 'text-gray-500 text-center py-2';
+                moreDiv.textContent = `และอีก ${selectedData.length - 5} รายการ...`;
+                previewList.appendChild(moreDiv);
+            }
+
+            previewDiv.classList.remove('hidden');
+        }
+
+        function getBulkEditChanges() {
+            const changes = {};
+            
+            if (document.getElementById('updateGender').checked) {
+                changes.gender = document.getElementById('bulkGender').value;
+            }
+            if (document.getElementById('updateGrade').checked) {
+                changes.grade = document.getElementById('bulkGrade').value;
+            }
+            if (document.getElementById('updateSchool').checked) {
+                changes.school = document.getElementById('bulkSchool').value;
+            }
+            if (document.getElementById('updateYear').checked) {
+                changes.year = parseInt(document.getElementById('bulkYear').value);
+            }
+            if (document.getElementById('updateNamePrefix').checked) {
+                changes.namePrefix = document.getElementById('namePrefix').value;
+                changes.prefixPosition = document.getElementById('prefixPosition').value;
+            }
+            
+            return changes;
+        }
+
+        function applyChangesToStudent(student, changes, previewOnly = false) {
+            let updatedStudent = { ...student };
+            
+            if (changes.gender) updatedStudent.gender = changes.gender;
+            if (changes.grade) updatedStudent.grade = changes.grade;
+            if (changes.school) updatedStudent.school = changes.school;
+            if (changes.year) updatedStudent.year = changes.year;
+            
+            if (changes.namePrefix) {
+                if (changes.prefixPosition === 'before') {
+                    updatedStudent.name = changes.namePrefix + updatedStudent.name;
+                } else {
+                    updatedStudent.name = updatedStudent.name + changes.namePrefix;
+                }
+            }
+            
+            if (previewOnly) {
+                return `${updatedStudent.name} | ${updatedStudent.gender} | ${updatedStudent.grade} | ${updatedStudent.school} | ${updatedStudent.year}`;
+            }
+            
+            return updatedStudent;
+        }
+
+        function saveBulkEdit() {
+            const changes = getBulkEditChanges();
+            if (Object.keys(changes).length === 0) {
+                showNotification('กรุณาเลือกฟิลด์ที่ต้องการเปลี่ยนแปลง', 'warning');
+                return;
+            }
+
+            const selectedData = Array.from(selectedStudents).map(index => filteredData[index]);
+            let updatedCount = 0;
+
+            selectedData.forEach(student => {
+                const originalIndex = studentsData.findIndex(s => s.id === student.id);
+                if (originalIndex !== -1) {
+                    studentsData[originalIndex] = applyChangesToStudent(studentsData[originalIndex], changes);
+                    updatedCount++;
+                }
+            });
+
+            closeBulkEditModal();
+            applyFilters();
+            populateFilters();
+            updateDashboard();
+            clearSelection();
+            
+            showNotification(`แก้ไขข้อมูล ${updatedCount} รายการสำเร็จ`, 'success');
+        }
+
+        function closeBulkEditModal() {
+            document.getElementById('bulkEditModal').classList.add('hidden');
+        }
+
+        function bulkMove() {
+            if (selectedStudents.size === 0) {
+                showNotification('กรุณาเลือกข้อมูลที่ต้องการย้าย', 'warning');
+                return;
+            }
+
+            const schools = [...new Set(studentsData.map(s => s.school))].sort();
+            const content = `
+                <div class="space-y-3">
+                    <p class="text-sm text-gray-600">ย้ายนักเรียน ${selectedStudents.size} คนไปโรงเรียนใหม่</p>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">เลือกโรงเรียนปลายทาง:</label>
+                        <select id="targetSchool" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                            <option value="">เลือกโรงเรียน</option>
+                            ${schools.map(school => `<option value="${school}">${school}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">หรือพิมพ์ชื่อโรงเรียนใหม่:</label>
+                        <input type="text" id="newSchoolName" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="ชื่อโรงเรียนใหม่">
+                    </div>
+                </div>
+            `;
+
+            showQuickActionModal('ย้ายโรงเรียน', content, () => {
+                const targetSchool = document.getElementById('targetSchool').value;
+                const newSchoolName = document.getElementById('newSchoolName').value;
+                const schoolToMove = newSchoolName || targetSchool;
+
+                if (!schoolToMove) {
+                    showNotification('กรุณาเลือกหรือพิมพ์ชื่อโรงเรียน', 'warning');
+                    return;
+                }
+
+                const selectedData = Array.from(selectedStudents).map(index => filteredData[index]);
+                selectedData.forEach(student => {
+                    const originalIndex = studentsData.findIndex(s => s.id === student.id);
+                    if (originalIndex !== -1) {
+                        studentsData[originalIndex].school = schoolToMove;
+                    }
+                });
+
+                closeQuickActionModal();
+                applyFilters();
+                populateFilters();
+                updateDashboard();
+                clearSelection();
+                
+                showNotification(`ย้ายนักเรียน ${selectedData.length} คนไป ${schoolToMove} สำเร็จ`, 'success');
+            });
+        }
+
+        function bulkUpdateYear() {
+            if (selectedStudents.size === 0) {
+                showNotification('กรุณาเลือกข้อมูลที่ต้องการอัปเดต', 'warning');
+                return;
+            }
+
+            const currentYear = new Date().getFullYear() + 543;
+            const content = `
+                <div class="space-y-3">
+                    <p class="text-sm text-gray-600">อัปเดตปีการศึกษาของนักเรียน ${selectedStudents.size} คน</p>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">ปีการศึกษาใหม่:</label>
+                        <input type="number" id="newAcademicYear" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" 
+                               value="${currentYear}" min="2500" max="2600">
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <input type="checkbox" id="adjustGrade" class="rounded border-gray-300 text-blue-600">
+                        <label class="text-sm text-gray-700">ปรับชั้นเรียนตามปีการศึกษา (เลื่อนชั้น)</label>
+                    </div>
+                </div>
+            `;
+
+            showQuickActionModal('อัปเดตปีการศึกษา', content, () => {
+                const newYear = parseInt(document.getElementById('newAcademicYear').value);
+                const adjustGrade = document.getElementById('adjustGrade').checked;
+
+                if (!newYear || newYear < 2500 || newYear > 2600) {
+                    showNotification('กรุณาใส่ปีการศึกษาที่ถูกต้อง', 'warning');
+                    return;
+                }
+
+                const selectedData = Array.from(selectedStudents).map(index => filteredData[index]);
+                selectedData.forEach(student => {
+                    const originalIndex = studentsData.findIndex(s => s.id === student.id);
+                    if (originalIndex !== -1) {
+                        const oldYear = studentsData[originalIndex].year;
+                        studentsData[originalIndex].year = newYear;
+                        
+                        if (adjustGrade) {
+                            const yearDiff = newYear - oldYear;
+                            const currentGrade = studentsData[originalIndex].grade;
+                            const gradeMatch = currentGrade.match(/ม\.(\d+)/);
+                            if (gradeMatch && yearDiff > 0) {
+                                const gradeLevel = parseInt(gradeMatch[1]) + yearDiff;
+                                if (gradeLevel <= 6) {
+                                    studentsData[originalIndex].grade = currentGrade.replace(/ม\.(\d+)/, `ม.${gradeLevel}`);
+                                }
+                            }
+                        }
+                    }
+                });
+
+                closeQuickActionModal();
+                applyFilters();
+                populateFilters();
+                updateDashboard();
+                clearSelection();
+                
+                showNotification(`อัปเดตปีการศึกษาของนักเรียน ${selectedData.length} คนเป็น ${newYear} สำเร็จ`, 'success');
+            });
+        }
+
+        function showQuickActionModal(title, content, onConfirm) {
+            document.getElementById('quickActionTitle').innerHTML = `<i class="fas fa-bolt mr-2 text-blue-600"></i>${title}`;
+            document.getElementById('quickActionContent').innerHTML = content;
+            
+            const confirmBtn = document.getElementById('quickActionConfirm');
+            confirmBtn.onclick = onConfirm;
+            
+            document.getElementById('quickActionModal').classList.remove('hidden');
+        }
+
+        function closeQuickActionModal() {
+            document.getElementById('quickActionModal').classList.add('hidden');
+        }
+
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification px-6 py-4 rounded-lg shadow-lg text-white ${
+                type === 'success' ? 'bg-green-500' : 
+                type === 'error' ? 'bg-red-500' : 
+                type === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'
+            }`;
+            
+            notification.innerHTML = `
+                <div class="flex items-center">
+                    <i class="fas ${
+                        type === 'success' ? 'fa-check-circle' : 
+                        type === 'error' ? 'fa-exclamation-circle' : 
+                        type === 'warning' ? 'fa-exclamation-triangle' : 'fa-info-circle'
+                    } mr-3"></i>
+                    <span>${message}</span>
+                    <button onclick="this.parentElement.parentElement.remove()" class="ml-4 text-white hover:text-gray-200">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            `;
+            
+            document.getElementById('notifications').appendChild(notification);
+            
+            setTimeout(() => {
+                if (notification.parentElement) {
+                    notification.remove();
+                }
+            }, 5000);
+        }
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'96d87a6a564626dd',t:'MTc1NDkyMzEyMi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
